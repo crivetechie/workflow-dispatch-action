@@ -53,7 +53,7 @@ class WorkflowRuns(
    * If the [externalRefId] is given, the found runs will be checked, no matter if only one was found or more!
    *
    * @param workflowId The id or name of the workflow the run belongs to.
-   * @param dispatchTime The time the run was created.
+   * @param dispatchTime The time the run was created (should already be adjusted for clock skew).
    * @param ref The branch or tag the run belongs to.
    * @param maxTimeout The maximum duration to wait for the run to appear.
    * @param frequency The duration to wait between consecutive calls to the api.
@@ -126,7 +126,7 @@ class WorkflowRuns(
   /**
    * Queries the workflow runs list for runs triggered by dispatch events which were created after a
    * given time for a specified branch.
-   * 
+   *
    * Query will be performed with internal etag to spare users rate limit.
    *
    * The retrieved runs will be filtered by the actual workflowId this action runs for.
@@ -135,7 +135,7 @@ class WorkflowRuns(
    *
    * @param workflowId Used to filter the resulting runs.
    * @param ref branch to which the run applies.
-   * @param dispatchTime Gotten from [Workflows.triggerWorkflow], used as query parameter with '>=' operator.
+   * @param dispatchTime Already adjusted for clock skew, used as query parameter with '>=' operator.
    * @throws ActionFailedException In case receiving run details fails.
    */
   private suspend fun updateRunList(workflowId: String, ref: String, dispatchTime: String) {

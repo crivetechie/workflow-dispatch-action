@@ -14,6 +14,7 @@ import usecases.Workflows
 import utils.actions.ActionEnvironment
 import utils.actions.ActionFailedException
 import utils.failOrError
+import kotlin.js.Date
 import kotlin.random.Random
 
 suspend fun main() {
@@ -102,6 +103,27 @@ private fun generateExternalRefId(): String = Random.Default.nextUUID().let {
 }
 
 /**
+ * Tolerance in seconds to account for server clock skew.
+ * This prevents missing workflows that are created slightly before the dispatch time
+ * due to clock synchronization differences between servers.
+ */
+private const val CLOCK_SKEW_TOLERANCE_SECONDS = 5
+
+/**
+ * Subtracts a number of seconds from an ISO-8601 timestamp to account for clock skew.
+ *
+ * @param isoTimestamp The ISO-8601 formatted timestamp string
+ * @param seconds The number of seconds to subtract
+ * @return A new ISO-8601 formatted timestamp string with the seconds subtracted
+ */
+private fun subtractSecondsFromIsoTimestamp(isoTimestamp: String, seconds: Int): String {
+  val date = Date(isoTimestamp)
+  val timeMillis = date.getTime()
+  val adjustedTimeMillis = timeMillis - (seconds * 1000)
+  return Date(adjustedTimeMillis).toISOString()
+}
+
+/**
  * Triggers the workflow dispatch event and tries to receive its workflow run id.
  * 
  * @param[client] Client to send the requests.
@@ -118,9 +140,13 @@ private suspend fun processTriggerMode(client: GhRestClient, inputs: Inputs, ext
   logger.info("Got workflow-id $wfId for workflow ${inputs.workflowName}")
   val dispatchTime = workflows.triggerWorkflow(wfId, inputs.ref!!, inputs.payload)
 
+  // Adjust dispatch time to account for server clock skew
+  val adjustedDispatchTime = subtractSecondsFromIsoTimestamp(dispatchTime, CLOCK_SKEW_TOLERANCE_SECONDS)
+  logger.info("Adjusted dispatch time for clock skew: $dispatchTime -> $adjustedDispatchTime (tolerance: ${CLOCK_SKEW_TOLERANCE_SECONDS}s)")
+
   val wfRuns = WorkflowRuns(client)
   val workflowRun = wfRuns.waitForWorkflowRunCreated(
-    wfId, dispatchTime, inputs.ref!!,
+    wfId, adjustedDispatchTime, inputs.ref!!,
     inputs.triggerTimeout, inputs.triggerInterval,
     externalReferenceId
   )
